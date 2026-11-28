@@ -22,9 +22,7 @@ class YFinanceDevProvider(DataProvider):
     attribution = "開発用データ(yfinance・非公式。公開不可)"
 
     def list_symbols(self) -> list[Symbol]:
-        raise NotImplementedError(
-            "yfinance_dev の銘柄一覧は未実装です。JPX Excel の直接取得は開発専用の "
-            "load_universe() を手動で使ってください(本番利用不可)。")
+        return self.load_universe()
 
     def load_universe(self) -> list[Symbol]:
         """開発専用: JPX公式Excelから内国株式を取得(reference の load_universe を移植)。"""

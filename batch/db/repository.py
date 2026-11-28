@@ -89,6 +89,10 @@ def load_recent_prices(conn: psycopg.Connection, days: int = 400) -> dict[str, p
             "WHERE s.is_active AND p.date >= (SELECT max(date) FROM daily_prices) - %s "
             "ORDER BY p.code, p.date", (days,))
         rows = cur.fetchall()
+    return _price_frames(rows)
+
+
+def _price_frames(rows) -> dict[str, pd.DataFrame]:
     if not rows:
         return {}
     df = pd.DataFrame(rows, columns=["code", "date", "Open", "High", "Low", "Close", "Volume"])
@@ -143,6 +147,26 @@ def export_metrics(conn: psycopg.Connection) -> list[dict]:
     with conn.cursor() as cur:
         cur.execute("SELECT m.code, s.name, s.market, s.sector, m.as_of, "
                     + ", ".join("m." + c for c in _METRIC_COLS) +
-                    " FROM metrics_latest m JOIN symbols s USING (code) ORDER BY m.code")
+                    " FROM metrics_latest m JOIN symbols s USING (code) WHERE s.is_active ORDER BY m.code")
         cols = [d.name for d in cur.description]
         return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+
+def load_export_prices(conn: psycopg.Connection, codes: list[str]) -> dict[str, pd.DataFrame]:
+    """指定銘柄の直近250本を日付順に取得(暦日数では制限しない)。"""
+    rows = conn.execute(
+        "SELECT s.code, p.date, p.open, p.high, p.low, p.close, p.volume "
+        "FROM symbols s CROSS JOIN LATERAL ("
+        "SELECT date, open, high, low, close, volume FROM daily_prices "
+        "WHERE code = s.code ORDER BY date DESC LIMIT 250) p "
+        "WHERE s.code = ANY(%s) ORDER BY s.code, p.date", (codes,)).fetchall()
+    return _price_frames(rows)
+
+
+def latest_successful_provider(conn: psycopg.Connection) -> str:
+    row = conn.execute(
+        "SELECT provider FROM batch_runs WHERE job = 'daily_update' AND status = 'succeeded' "
+        "ORDER BY finished_at DESC, id DESC LIMIT 1").fetchone()
+    if row is None:
+        raise RuntimeError("成功した daily_update がありません")
+    return row[0]

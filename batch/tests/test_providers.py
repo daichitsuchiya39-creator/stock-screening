@@ -23,6 +23,15 @@ def test_check_fetch_rejects_empty_or_sparse():
     syms = [Symbol(str(i), "n", "プライム", "s") for i in range(10)]
     with pytest.raises(RuntimeError):
         check_fetch([], {})
+    import pandas as pd
+
+    ok = pd.DataFrame({"Close": [1.0]})
+    empty = pd.DataFrame({"Close": []})
+    nan = pd.DataFrame({"Close": [float("nan")]})
     with pytest.raises(RuntimeError):
-        check_fetch(syms, {"0": None, "1": None})
-    check_fetch(syms, {str(i): None for i in range(5)})
+        check_fetch(syms, {"0": ok, "1": ok})
+    with pytest.raises(RuntimeError):  # 空・NaN だけの日足は数えない
+        check_fetch(syms, {str(i): (empty if i % 2 else nan) for i in range(10)})
+    with pytest.raises(RuntimeError):  # 一覧にないコードは数えない
+        check_fetch(syms, {f"X{i}": ok for i in range(10)})
+    check_fetch(syms, {str(i): ok for i in range(5)})

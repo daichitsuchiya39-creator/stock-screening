@@ -135,3 +135,30 @@ def test_nan_close_skipped_and_volume_rounded(migrated):
             repository.upsert_symbols(conn, [Symbol("1111", "t", "m", "s")])
             assert repository.replace_daily_prices(conn, {"1111": df, "9999": df}) == 2
         assert conn.execute("SELECT volume FROM daily_prices ORDER BY date").fetchall() == [(10,), (11,)]
+
+
+def test_concurrent_run_waits_for_lock(migrated):
+    """別のジョブがロックを持っている間は、取得も始めずに待つ(古い取得結果での上書きを防ぐ)。"""
+    import threading
+
+    import psycopg
+
+    fetched = threading.Event()
+
+    class Watching(DemoProvider):
+        def list_symbols(self):
+            fetched.set()
+            return super().list_symbols()
+
+    holder = psycopg.connect(migrated, autocommit=True)
+    holder.execute("SELECT pg_advisory_lock(hashtext(%s))", (daily_update.LOCK_KEY,))
+    result = {}
+    t = threading.Thread(target=lambda: result.setdefault("rc", run_job(migrated, Watching())))
+    t.start()
+    try:
+        assert not fetched.wait(1.0), "ロック保持中に取得が始まった"
+    finally:
+        holder.execute("SELECT pg_advisory_unlock(hashtext(%s))", (daily_update.LOCK_KEY,))
+        holder.close()
+    t.join(60)
+    assert result.get("rc") == 0 and fetched.is_set()
