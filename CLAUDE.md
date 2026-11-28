@@ -154,7 +154,7 @@ batch/
 
 ### コマンド(雛形作成後に更新すること)
 ```
-# フロント(pnpm が無ければ `corepack enable` か `npx pnpm`)
+# フロント(この環境では pnpm 未導入・corepack の shim が壊れているため `npx -y pnpm@9 <cmd>` を使う)
 cd web && pnpm install && pnpm dev
 pnpm test && pnpm lint
 
