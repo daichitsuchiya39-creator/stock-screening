@@ -7,7 +7,7 @@ dependencies = ["pandas", "numpy", "psycopg[binary]>=3.2"]  # psycopg: LGPL-3.0(
 
 [project.optional-dependencies]
 # 開発専用。本番では入れない(CLAUDE.md §2.1)
-dev-yfinance = ["yfinance", "requests", "xlrd"]
+dev-yfinance = ["yfinance", "requests", "xlrd", "openpyxl"]
 
 [dependency-groups]
 dev = ["pytest"]

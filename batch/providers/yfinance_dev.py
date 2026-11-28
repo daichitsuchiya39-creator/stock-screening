@@ -12,8 +12,9 @@ import pandas as pd
 
 from .base import DataProvider, Symbol
 
-JPX_URL = ("https://www.jpx.co.jp/markets/statistics-equities/misc/"
-           "tvdivq0000001vg2-att/data_j.xls")
+# JPX「東証上場銘柄一覧」の掲載ページ。ファイルのURL・形式(xls/xlsx)が変わることがあるので、ページから探す
+JPX_PAGE = "https://www.jpx.co.jp/markets/statistics-equities/misc/01.html"
+JPX_BASE = "https://www.jpx.co.jp"
 CACHE = Path("cache")
 
 
@@ -27,11 +28,22 @@ class YFinanceDevProvider(DataProvider):
     def load_universe(self) -> list[Symbol]:
         """開発専用: JPX公式Excelから内国株式を取得(reference の load_universe を移植)。"""
         CACHE.mkdir(exist_ok=True)
-        path = CACHE / f"jpx_list_{dt.date.today():%Y%m}.xls"
-        if not path.exists():
+        cached = sorted(CACHE.glob(f"jpx_list_{dt.date.today():%Y%m}.*"))
+        if cached:
+            path = cached[0]
+        else:
+            import re
+
             import requests
-            r = requests.get(JPX_URL, timeout=60, headers={"User-Agent": "Mozilla/5.0"})
+            headers = {"User-Agent": "Mozilla/5.0"}
+            page = requests.get(JPX_PAGE, timeout=60, headers=headers)
+            page.raise_for_status()
+            m = re.search(r'href="([^"]*data_j\.(xlsx?))"', page.text)
+            if not m:
+                raise RuntimeError(f"JPXの銘柄一覧ファイルが見つかりません: {JPX_PAGE}")
+            r = requests.get(JPX_BASE + m.group(1), timeout=60, headers=headers)
             r.raise_for_status()
+            path = CACHE / f"jpx_list_{dt.date.today():%Y%m}.{m.group(2)}"
             path.write_bytes(r.content)
         df = pd.read_excel(path, dtype=str)
         df = df.rename(columns={"コード": "code", "銘柄名": "name",
