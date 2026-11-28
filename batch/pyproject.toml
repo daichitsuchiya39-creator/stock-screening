@@ -1,0 +1,20 @@
+[project]
+name = "screener-batch"
+version = "0.1.0"
+description = "低位株スクリーナーのバッチ(データ取得・指標計算)"
+requires-python = ">=3.12"
+dependencies = ["pandas", "numpy"]
+
+[project.optional-dependencies]
+# 開発専用。本番では入れない(CLAUDE.md §2.1)
+dev-yfinance = ["yfinance", "requests", "xlrd"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
