@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { loadMetrics } from "@/lib/data";
 import { replaceSearch, useAsync, useSearch } from "@/lib/hooks";
 import {
   filterAndSort,
   parseQuery,
+  sanitizeQuery,
   serializeQuery,
   SORT_KEYS,
   SORT_KEY_LABELS,
@@ -57,10 +58,8 @@ function NumInput({
 
 export default function Screener() {
   const search = useSearch();
-  const state = useMemo(() => parseQuery(search), [search]);
+  const parsed = useMemo(() => parseQuery(search), [search]);
   const { data, error } = useAsync(loadMetrics);
-
-  const set = (patch: Partial<QueryState>) => replaceSearch(serializeQuery({ ...state, ...patch }));
 
   const items = data?.items;
   const markets = useMemo(() => {
@@ -73,7 +72,16 @@ export default function Screener() {
     () => [...new Set(items?.map((i) => i.sector) ?? [])].sort((a, b) => a.localeCompare(b, "ja")),
     [items],
   );
+  // データに無い市場・業種は無効化し、URL も正規化する
+  const state = useMemo(
+    () => (items ? sanitizeQuery(parsed, { markets, sectors }) : parsed),
+    [items, parsed, markets, sectors],
+  );
+  useEffect(() => {
+    if (items && serializeQuery(state) !== serializeQuery(parsed)) replaceSearch(serializeQuery(state));
+  }, [items, state, parsed]);
   const result = useMemo(() => (items ? filterAndSort(items, state) : []), [items, state]);
+  const set = (patch: Partial<QueryState>) => replaceSearch(serializeQuery({ ...state, ...patch }));
   const listQuery = serializeQuery(state);
 
   const toggleMarket = (m: string) =>

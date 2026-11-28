@@ -78,6 +78,20 @@ export function parseQuery(input: string | URLSearchParams): QueryState {
   };
 }
 
+/** データに存在しない市場・業種を除去する(市場が全て不明なら全市場、業種が不明なら全業種) */
+export function sanitizeQuery(
+  s: QueryState,
+  valid: { markets: readonly string[]; sectors: readonly string[] },
+): QueryState {
+  const mk = new Set(valid.markets);
+  const sc = new Set(valid.sectors);
+  return {
+    ...s,
+    mkt: s.mkt.filter((m) => mk.has(m)),
+    sec: s.sec === "" || sc.has(s.sec) ? s.sec : "",
+  };
+}
+
 /** 条件をクエリ文字列に変換(先頭の ? なし)。既定値のキーは出さない */
 export function serializeQuery(s: QueryState): string {
   const p = new URLSearchParams();

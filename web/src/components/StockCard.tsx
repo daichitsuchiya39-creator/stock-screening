@@ -43,6 +43,11 @@ function StockCard({
       </div>
       <div className="mb-1 mt-0.5 truncate text-[11px] text-[#6b7280]">
         100株: {yen(item.cost100)}円 ・ {item.market} ・ {item.sector}
+        {item.date !== latest.data_date && (
+          <span className="ml-1 rounded bg-[#eef0f3] px-1 text-[10px] text-[#6b7280]">
+            {Number(item.date.slice(5, 7))}/{Number(item.date.slice(8, 10))}時点
+          </span>
+        )}
         {item.uptrend && (
           <span className="ml-1 rounded bg-[#fdecec] px-1 text-[10px] text-[#d9434b]">上昇トレンド</span>
         )}

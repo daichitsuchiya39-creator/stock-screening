@@ -1,6 +1,7 @@
 """静的 JSON 統合テスト。接続先とは別の使い捨て DB だけを変更する。"""
 import datetime as dt
 import json
+import re
 import os
 from pathlib import Path
 
@@ -49,8 +50,10 @@ def test_structure_rounding_nulls_and_series(seeded, tmp_path, monkeypatch):
     assert dt.datetime.fromisoformat(latest['generated_at']).utcoffset() == dt.timedelta(hours=9)
     assert latest['attribution'] == 'デモデータ(架空)'
     assert latest['count'] == 3
-    assert latest['metrics'] == f"{latest['data_date']}/metrics.json"
-    assert latest['series_base'] == f"{latest['data_date']}/series/"
+    gen = latest['metrics'].split('/')[0]
+    assert re.fullmatch(rf"{latest['data_date']}\.[0-9a-f]{{12}}", gen)
+    assert latest['metrics'] == f"{gen}/metrics.json"
+    assert latest['series_base'] == f"{gen}/series/"
     metrics_raw = (tmp_path / latest['metrics']).read_bytes()
     payload = json.loads(metrics_raw)
     assert set(payload) == {'data_date', 'items'}
@@ -96,18 +99,49 @@ def test_rerun_byte_identical_except_timestamp(seeded, tmp_path):
     assert not list(tmp_path.glob('.backup-*'))
 
 
+def gens(out):
+    return sorted(p.name for p in out.iterdir() if re.fullmatch(r'2026-11-\d\d\.[0-9a-f]{12}', p.name))
+
+
+def current(out):
+    return json.loads((out / 'latest.json').read_text())['metrics'].split('/')[0]
+
+
 @pytest.mark.parametrize('keep', [1, 3])
 def test_pruning(seeded, tmp_path, keep):
     (tmp_path / 'notes').mkdir()
-    (tmp_path / '2026-99-99').mkdir()
+    (tmp_path / '2026-99-99.000000000000').mkdir()
     for day in range(1, 6):
         with connect(seeded) as conn:
             conn.execute('UPDATE metrics_latest SET as_of=%s', (dt.date(2026, 11, day),))
         export_static.export_static(tmp_path, keep=keep, database_url=seeded)
-    assert sorted(p.name for p in tmp_path.iterdir() if p.name.startswith('2026-11')) == [
-        f'2026-11-{day:02}' for day in range(6 - keep, 6)]
+    assert [g[:10] for g in gens(tmp_path)] == [f'2026-11-{day:02}' for day in range(6 - keep, 6)]
     assert (tmp_path / 'notes').is_dir()
-    assert (tmp_path / '2026-99-99').is_dir()
+    assert (tmp_path / '2026-99-99.000000000000').is_dir()
+
+
+def test_same_day_new_content_keeps_old_generation_until_switch(seeded, tmp_path):
+    """同日の再出力は別世代を作ってから切り替える(公開中の世代を書き換えない)。"""
+    export_static.export_static(tmp_path, database_url=seeded)
+    old = current(tmp_path)
+    old_metrics = (tmp_path / old / 'metrics.json').read_bytes()
+    with connect(seeded) as conn:
+        conn.execute('UPDATE metrics_latest SET price=price+1')
+    export_static.export_static(tmp_path, database_url=seeded)
+    new = current(tmp_path)
+    assert new != old and new[:10] == old[:10]
+    assert (tmp_path / old / 'metrics.json').read_bytes() == old_metrics
+    assert set(gens(tmp_path)) == {old, new}
+
+
+def test_date_rollback_keeps_published_generation(seeded, tmp_path):
+    """日付が後退した出力でも、公開中の世代は prune で消さない。"""
+    for day in (25, 26, 27, 24):
+        with connect(seeded) as conn:
+            conn.execute('UPDATE metrics_latest SET as_of=%s', (dt.date(2026, 11, day),))
+        export_static.export_static(tmp_path, keep=1, database_url=seeded)
+    assert current(tmp_path)[:10] == '2026-11-24'
+    assert (tmp_path / current(tmp_path) / 'metrics.json').exists()
 
 
 @pytest.mark.parametrize('failure', ['series', 'latest'])
@@ -120,13 +154,13 @@ def test_failure_preserves_published_files(seeded, tmp_path, monkeypatch, failur
         if new_date:
             conn.execute('UPDATE metrics_latest SET as_of=as_of+1')
     if failure == 'series':
-        original = export_static._write_json
+        original = export_static._write_file
 
-        def fail(path, payload):
+        def fail(path, data):
             if path.name == '1321.json':
                 raise OSError('injected failure')
-            original(path, payload)
-        monkeypatch.setattr(export_static, '_write_json', fail)
+            original(path, data)
+        monkeypatch.setattr(export_static, '_write_file', fail)
     else:
         original = Path.replace
 

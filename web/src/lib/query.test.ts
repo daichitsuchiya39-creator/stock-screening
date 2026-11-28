@@ -3,6 +3,7 @@ import {
   DEFAULT_STATE,
   filterAndSort,
   parseQuery,
+  sanitizeQuery,
   serializeQuery,
   type QueryState,
 } from "./query";
@@ -119,5 +120,22 @@ describe("性能", () => {
     const ms = performance.now() - t0;
     expect(r.length).toBeGreaterThan(0);
     expect(ms).toBeLessThan(100);
+  });
+});
+
+describe("sanitizeQuery", () => {
+  const valid = { markets: ["プライム", "グロース"], sectors: ["食料品"] };
+  const base = DEFAULT_STATE;
+  it("不明な市場を除き、残らなければ全市場", () => {
+    expect(sanitizeQuery({ ...base, mkt: ["プライム", "xx"] }, valid).mkt).toEqual(["プライム"]);
+    expect(sanitizeQuery({ ...base, mkt: ["invalid"] }, valid).mkt).toEqual([]);
+  });
+  it("不明な業種は全業種、既知はそのまま", () => {
+    expect(sanitizeQuery({ ...base, sec: "invalid" }, valid).sec).toBe("");
+    expect(sanitizeQuery({ ...base, sec: "食料品" }, valid).sec).toBe("食料品");
+  });
+  it("他の条件は変えない", () => {
+    const s = { ...base, q: "a", pmax: 300 };
+    expect(sanitizeQuery(s, valid)).toEqual(s);
   });
 });

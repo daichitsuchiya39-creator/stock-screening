@@ -6,15 +6,16 @@ DB は画面表示時には使わない。`batch/jobs/export_static.py` が DB(`
 
 ```
 <out>/latest.json                        # 短いキャッシュ(例: max-age=300)。更新のたびに差し替える
-<out>/<data_date>/metrics.json           # 不変。長期キャッシュ可
-<out>/<data_date>/series/<code>.json     # 不変。長期キャッシュ可
+<out>/<gen>/metrics.json                 # 不変。長期キャッシュ可
+<out>/<gen>/series/<code>.json           # 不変。長期キャッシュ可
+# <gen> = <data_date>.<内容の sha256 先頭12桁>(例: 2026-11-27.3fa1c09b2d4e)
 ```
 - `<out>` の既定は `web/public/data`(開発用。git 管理外)。本番では CDN/オブジェクトストレージにアップロードする(Phase 5)。
 - `latest.json`:
   ```json
   {"data_date":"2026-11-27","generated_at":"2026-11-27T16:30:00+09:00",
    "attribution":"デモデータ(架空)","count":300,
-   "metrics":"2026-11-27/metrics.json","series_base":"2026-11-27/series/"}
+   "metrics":"2026-11-27.3fa1c09b2d4e/metrics.json","series_base":"2026-11-27.3fa1c09b2d4e/series/"}
   ```
   パスは `latest.json` があるディレクトリからの相対パス。
 - `metrics.json`: `{"data_date": "...", "items": [StockItem, ...]}`
@@ -23,9 +24,9 @@ DB は画面表示時には使わない。`batch/jobs/export_static.py` が DB(`
   - 小数は2桁に丸める(`turnover` と `cost100` は整数に丸める)。NaN は null。
   - JSON は区切りの空白なし(`separators=(",", ":")`)、`ensure_ascii=False`。
 - `series/<code>.json`: `metrics.series_payload` と同じ形式 `{t,o,h,l,c,v}`。DB の直近250本。`metrics.json` にある銘柄だけ出力する。
-- 書き出しは原子的に行う: `<out>/.tmp-<data_date>-<pid>/` に書いてから `<out>/<data_date>/` へ rename する(既にあれば置き換える)。最後に `latest.json` を一時ファイルに書いてから rename する。
-- 古い日付ディレクトリは新しい順に3世代残し、それより古いものは削除する。
-- 冪等: 同じ DB の状態から2回実行すると、`generated_at` 以外はバイト単位で同じになる。
+- 書き出しは原子的に行う。公開済みの世代ディレクトリは書き換えない。内容を先にメモリ上で作ってハッシュから `<gen>` を決め、まだなければ `<out>/.tmp-<gen>-<pid>/` に書いてから `<out>/<gen>/` へ rename する。最後に `latest.json` を一時ファイルに書いてから rename して切り替える。同じ日に内容が変わった場合は別の世代になるので、切り替えの途中で参照先が消えない。
+- 古い世代は、公開中の世代を必ず残したうえで、新しい順に合計 `--keep` 世代(既定3)まで残し、それより古いものは削除する。日付が後退した出力でも、公開中の世代は削除しない。
+- 冪等: 同じ DB の状態から2回実行すると、`generated_at` 以外はバイト単位で同じになる(世代名も同じになる)。
 - CLI: `python -m jobs.export_static [--out PATH] [--keep 3]`。`daily_update` に `--export-static [PATH]` を付けると、成功後に続けて実行する。
 
 ## 2. 画面

@@ -151,9 +151,12 @@ export default function StockDetail({ code }: { code: string }) {
               {item.name} <span className="text-sm font-normal text-[#6b7280]">{item.code}</span>
             </h1>
             <span className="text-xs text-[#6b7280]">
-              データ日付: {slashDate(data.latest.data_date)} ・ 出典: {data.latest.attribution}
+              データ日付: {slashDate(item.date)} ・ 出典: {data.latest.attribution}
             </span>
           </div>
+          {item.date !== data.latest.data_date && (
+            <p className="mt-1 text-xs text-[#6b7280]">この銘柄のデータは {slashDate(item.date)} 時点です</p>
+          )}
           <div className="mt-1 flex gap-4">
             <a
               className={linkCls}
