@@ -3,7 +3,7 @@ name = "screener-batch"
 version = "0.1.0"
 description = "低位株スクリーナーのバッチ(データ取得・指標計算)"
 requires-python = ">=3.12"
-dependencies = ["pandas", "numpy"]
+dependencies = ["pandas", "numpy", "psycopg[binary]>=3.2"]  # psycopg: LGPL-3.0(サーバー側バッチでの利用)
 
 [project.optional-dependencies]
 # 開発専用。本番では入れない(CLAUDE.md §2.1)

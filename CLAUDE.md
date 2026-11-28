@@ -158,11 +158,15 @@ batch/
 cd web && pnpm install && pnpm dev
 pnpm test && pnpm lint
 
-# バッチ
+# DB(ローカル)
+docker compose up -d db --wait
+
+# バッチ(DATABASE_URL は .env.example を参照)
 cd batch && uv sync
+uv run python -m db.migrate
 uv run python -m jobs.daily_update --provider demo           # ネット不要
 uv run python -m jobs.daily_update --provider yfinance_dev   # 開発用(ローカル限定)
-uv run pytest
+uv run pytest                      # DATABASE_URL 未設定なら DB 結合テストはスキップ
 ```
 
 ---
