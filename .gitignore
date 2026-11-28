@@ -13,3 +13,4 @@ node_modules/
 out/
 coverage/
 *.tsbuildinfo
+web/public/data/
