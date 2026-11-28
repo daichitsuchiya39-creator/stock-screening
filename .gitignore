@@ -14,3 +14,4 @@ out/
 coverage/
 *.tsbuildinfo
 web/public/data/
+.gstack/
